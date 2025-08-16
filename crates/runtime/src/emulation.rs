@@ -78,7 +78,7 @@ impl EmulationRuntime {
                 // we want to copy all project files to the github/workspace directory
                 if *container_path == Path::new("/github/workspace") {
                     // Use a recursive copy function to copy all files and directories
-                    copy_directory_contents(host_path, &github_workspace)
+                    wrkflw_utils::copy_directory_contents(host_path, &github_workspace)
                         .expect("Failed to copy project files to workspace");
                 } else {
                     // Create the target directory
@@ -487,50 +487,6 @@ impl ContainerRuntime for EmulationRuntime {
         // The actual package installation will be handled during container execution
         Ok(base_image)
     }
-}
-
-#[allow(dead_code)]
-fn copy_directory_contents(source: &Path, dest: &Path) -> std::io::Result<()> {
-    // Create the destination directory if it doesn't exist
-    fs::create_dir_all(dest)?;
-
-    // Iterate through all entries in the source directory
-    for entry in fs::read_dir(source)? {
-        let entry = entry?;
-        let path = entry.path();
-        let file_name = match path.file_name() {
-            Some(name) => name,
-            None => {
-                eprintln!("Warning: Could not get file name from path: {:?}", path);
-                continue; // Skip this file
-            }
-        };
-        let dest_path = dest.join(file_name);
-
-        // Skip hidden files (except .gitignore and .github might be useful)
-        let file_name_str = file_name.to_string_lossy();
-        if file_name_str.starts_with(".")
-            && file_name_str != ".gitignore"
-            && file_name_str != ".github"
-        {
-            continue;
-        }
-
-        // Skip target directory for Rust projects
-        if file_name_str == "target" {
-            continue;
-        }
-
-        if path.is_dir() {
-            // Recursively copy subdirectories
-            copy_directory_contents(&path, &dest_path)?;
-        } else {
-            // Copy files
-            fs::copy(&path, &dest_path)?;
-        }
-    }
-
-    Ok(())
 }
 
 pub async fn handle_special_action(action: &str) -> Result<(), ContainerError> {

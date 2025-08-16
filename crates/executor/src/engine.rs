@@ -1145,7 +1145,8 @@ async fn execute_step(ctx: StepExecutionContext<'_>) -> Result<StepResult, Execu
             })?;
 
             // Copy the project files to the workspace
-            copy_directory_contents(&current_dir, ctx.working_dir)?;
+            wrkflw_utils::copy_directory_contents(&current_dir, ctx.working_dir)
+                .map_err(|e| ExecutionError::Execution(format!("{e}")))?;
 
             // Add info for logs
             let output = if ctx.verbose {
@@ -1783,54 +1784,6 @@ async fn execute_step(ctx: StepExecutionContext<'_>) -> Result<StepResult, Execu
     };
 
     Ok(step_result)
-}
-
-fn copy_directory_contents(from: &Path, to: &Path) -> Result<(), ExecutionError> {
-    for entry in std::fs::read_dir(from)
-        .map_err(|e| ExecutionError::Execution(format!("Failed to read directory: {}", e)))?
-    {
-        let entry =
-            entry.map_err(|e| ExecutionError::Execution(format!("Failed to read entry: {}", e)))?;
-        let path = entry.path();
-        wrkflw_logging::debug(&format!("Copying entry: {path:?} -> {to:?}"));
-
-        // Skip hidden files/dirs and target directory for efficiency
-        let file_name = match path.file_name() {
-            Some(name) => name.to_string_lossy(),
-            None => {
-                return Err(ExecutionError::Execution(format!(
-                    "Failed to get file name from path: {:?}",
-                    path
-                )));
-            }
-        };
-        if file_name.starts_with(".") || file_name == "target" {
-            continue;
-        }
-
-        let dest_path = match path.file_name() {
-            Some(name) => to.join(name),
-            None => {
-                return Err(ExecutionError::Execution(format!(
-                    "Failed to get file name from path: {:?}",
-                    path
-                )));
-            }
-        };
-
-        if path.is_dir() {
-            std::fs::create_dir_all(&dest_path)
-                .map_err(|e| ExecutionError::Execution(format!("Failed to create dir: {}", e)))?;
-
-            // Recursively copy subdirectories
-            copy_directory_contents(&path, &dest_path)?;
-        } else {
-            std::fs::copy(&path, &dest_path)
-                .map_err(|e| ExecutionError::Execution(format!("Failed to copy file: {}", e)))?;
-        }
-    }
-
-    Ok(())
 }
 
 fn get_runner_image(runs_on: &str) -> String {

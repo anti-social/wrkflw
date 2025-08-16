@@ -1,6 +1,9 @@
 // utils crate
 
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use snafu::{ResultExt, Snafu};
 
 pub fn is_workflow_file(path: &Path) -> bool {
     // First, check for GitLab CI files by name
@@ -32,6 +35,52 @@ pub fn is_workflow_file(path: &Path) -> bool {
         }
     }
     false
+}
+
+#[derive(Debug, Snafu)]
+pub enum CopyDirError {
+    #[snafu(display("Failed to read entry"))]
+    ReadEntry {
+        source: ignore::Error,
+    },
+    #[snafu(display("Failed to get file name from path: {path:?}"))]
+    MissingFileName {
+        path: PathBuf,
+    },
+    #[snafu(display("Failed to create dir: {path:?}"))]
+    CreateDir {
+        path: PathBuf,
+        source: io::Error,
+    },
+    #[snafu(display("Failed to create file: {path:?}"))]
+    CreateFile {
+        path: PathBuf,
+        source: io::Error,
+    },
+}
+
+pub fn copy_directory_contents(from: &Path, to: &Path) -> Result<(), CopyDirError> {
+    for entry in ignore::Walk::new(from) {
+        let entry = entry.context(ReadEntrySnafu)?;
+        let path = entry.path();
+
+        let dest_path = match path.strip_prefix(from) {
+            Ok(rel_path) => to.join(rel_path),
+            Err(_) => {
+                return Err(CopyDirError::MissingFileName { path: path.to_path_buf() });
+            }
+        };
+
+        if path.is_dir() {
+            std::fs::create_dir_all(&dest_path)
+                .context(CreateDirSnafu { path: dest_path.to_path_buf()})?;
+        } else {
+            std::fs::copy(&path, &dest_path)
+                .context(CreateFileSnafu { path: dest_path.to_path_buf() })?;
+        }
+    }
+
+    Ok(())
 }
 
 /// Module for safely handling file descriptor redirection

@@ -18,3 +18,5 @@ wrkflw-models = { path = "../models", version = "0.7.0" }
 serde.workspace = true
 serde_yaml.workspace = true
 nix.workspace = true
+ignore.workspace = true
+snafu.workspace = true
